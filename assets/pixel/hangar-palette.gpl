@@ -1,0 +1,16 @@
+GIMP Palette
+Name: Starwall Hangar Pixel Palette
+Columns: 4
+# Restrained 12-color chassis and enemy palette
+16 26 42  Outline
+27 42 64  Deep Shadow
+64 88 115  Steel Shadow
+113 139 162  Steel
+184 203 208  Light Steel
+227 231 210  Ivory
+101 201 198  Hangar Cyan
+193 241 220  Cyan Highlight
+228 124 104  Heat Coral
+229 181 104  Signal Gold
+157 144 207  Interceptor Violet
+201 98 114  Flagship Rose
