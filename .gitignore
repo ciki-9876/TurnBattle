@@ -1,0 +1,10 @@
+# Godot 编辑器缓存与导入产物
+.godot/
+*.import
+
+# 便携包：Godot 引擎本体约 178MB，超出仓库单文件上限，不入库
+runtime/
+*.zip
+
+# 本地导出配置
+export_presets.cfg

@@ -1,0 +1,19 @@
+config_version=5
+
+[application]
+config/name="心夜值班室"
+config/version="0.3"
+run/main_scene="res://Night.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[display]
+window/size/viewport_width=1200
+window/size/viewport_height=760
+window/size/window_width_override=1080
+window/size/window_height_override=684
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.09,0.09,0.14,1)
