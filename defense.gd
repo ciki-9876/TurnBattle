@@ -368,7 +368,7 @@ func sidebar():
 		var actor=sim.members[i] if sim.wave else null
 		battleship(Vector2(906,y+25),i,actor.energy/100.0 if actor!=null else 0.0)
 		label(934,y+14,Kit.NAMES[i],14,INK,true)
-		var pos_name="扇区 · "+Core.SECTOR_NAMES[Kit.sector(i)]
+		var pos_name=Core.SECTOR_NAMES[Kit.sector(i)]
 		if actor==null:
 			label(934,y+33,Kit.ROLE[i]+"  /  "+pos_name,10,PLUM)
 		else:
