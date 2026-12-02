@@ -11,6 +11,10 @@ const SPAWN_RADIUS_Y=290.0
 static func direction(sector):
 	return Vector2.RIGHT.rotated(TAU*posmod(int(sector),SECTOR_COUNT)/float(SECTOR_COUNT))
 
+static func berth(sector,slot,count):
+	var axis=direction(sector)
+	return CENTER+axis*SHIP_ORBIT_RADIUS+axis.orthogonal()*(slot-(count-1)*0.5)*27.0
+
 static func sector_of(point):
 	var vector:Vector2=point-CENTER
 	var angle=fposmod(vector.angle(),TAU)

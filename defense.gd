@@ -25,6 +25,10 @@ var players=[]
 var cursor=0
 var message=""
 var pause_menu=false
+var ult_shots=[]
+var command_hint=""
+var hint_left=0.0
+var finisher_audio=AudioStreamPlayer.new()
 
 func _ready():
 	art_init()
@@ -46,6 +50,19 @@ func _ready():
 		w.mix_rate=22050
 		w.data=data
 		sounds.append(w)
+	add_child(finisher_audio)
+	var cue=AudioStreamWAV.new()
+	var samples=PackedByteArray()
+	for j in 13230:
+		var t=j/22050.0
+		var charge=sin(TAU*(240*t+1650*t*t))*clampf(1-absf(t-.075)/.075,0,1)
+		var s=maxf(0,t-.14)
+		var hit_sound=(sin(TAU*(67*s+1.3*(1-exp(-24*s))))+.35*sin(TAU*201*s))*minf(1,s*180)*exp(-8*s)
+		samples.append(roundi(42*charge+60*hit_sound)&255)
+	cue.format=AudioStreamWAV.FORMAT_8_BITS
+	cue.mix_rate=22050
+	cue.data=samples
+	finisher_audio.stream=cue
 
 func normalize_builds(source):
 	var out=Kit.defaults()
@@ -125,6 +142,8 @@ func current_equipped_relic():
 	return {}
 
 func begin(armor_level=0):
+	ult_shots.clear()
+	hint_left=0
 	var lesson_rank=int(call("patrol_lesson_rank")) if has_method("patrol_lesson_rank") else -1
 	sim.setup(builds,randi(),armor_level,active_ship_ids(),battle_mode,lesson_rank)
 	rate=1
@@ -134,10 +153,26 @@ func begin(armor_level=0):
 
 func _process(dt):
 	clock+=dt
+	if not panel and not freeze:
+		hint_left=maxf(0,hint_left-dt)
+		for cue in ult_shots:cue.age+=dt
+		ult_shots=ult_shots.filter(func(cue):return cue.age<1.1)
 	if sim.state in ["fight","intermission"] and not panel and not freeze:
 		var old=[]
+		var casts=[]
 		for a in sim.members:old.append(a.flash)
-		for j in rate:sim.step(minf(dt,0.065))
+		for a in sim.members:casts.append(a.ults)
+		var slow_mo=not ult_shots.is_empty() and ult_shots.back().age<0.22
+		for j in rate:sim.step(minf(dt,0.065)*(0.35 if slow_mo else 1.0))
+		for i in sim.active_ids:
+			var actor=sim.members[i]
+			if actor.ults<=casts[i]:continue
+			ult_shots.append({"i":i,"age":0.0,"facing":actor.heading,"origin":actor.origin})
+			hint_left=0
+			if not muted:
+				finisher_audio.volume_db=players[0].volume_db
+				finisher_audio.pitch_scale=0.94+i*.025
+				finisher_audio.play()
 		if not muted:
 			for i in Kit.COUNT:
 				if sim.members[i].flash>old[i]:
@@ -178,8 +213,13 @@ func speed_button():return box(1081,18,46,40)
 func pause_button():return box(1135,18,46,40)
 func btn(r,text,bright=false):
 	var hover=r.has_point(get_local_mouse_position())
-	draw_rect(r,(CREAM if hover else GOLD) if bright else (PLUM.lightened(0.15) if hover else PLUM))
-	label(r.position.x+12,r.position.y+r.size.y*0.66,text,16,INK if bright else PAPER,true)
+	var c=(Color("#ffe1a2") if hover else Color("#efbe72")) if bright else (Color("#304756") if hover else Color("#203342"))
+	var end=r.end
+	draw_rect(Rect2(r.position+Vector2(0,3),r.size),Color("#09131c",0.55))
+	poly([r.position,Vector2(end.x-9,r.position.y),Vector2(end.x,r.position.y+9),end,Vector2(r.position.x,end.y)],c)
+	line(r.position,Vector2(end.x-10,r.position.y),CREAM if bright else Color("#557383"))
+	rect(r.position.x,r.position.y+4,3,r.size.y-8,Color("#aa733c") if bright else MINT)
+	label(r.position.x+11,r.position.y+r.size.y*0.66,text,16,INK if bright else CREAM,true)
 
 func _unhandled_input(ev):
 	var key=ev.keycode if ev is InputEventKey and ev.pressed and not ev.echo else 0
@@ -250,12 +290,21 @@ func _unhandled_input(ev):
 		if sim.state in ["fight","intermission"]:
 			pause_menu=true;freeze=true
 		return
-	if sim.state=="fight" and click:
-		for slot in Kit.FORMATION_LIMIT:
-			if slot<sim.active_ids.size() and energy_button(slot).has_point(p):
-				if not onboarding_combat() or guided_ultimate_slots().has(slot):sim.request_ultimate(sim.active_ids[slot])
+	if sim.state=="fight" and (click or key in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6]):
+		for slot in sim.active_ids.size():
+			var x=hud_card_x(slot)
+			if key==KEY_1+slot or (click and box(x,587,hud_card_width(),158).has_point(p)):
+				var i=sim.active_ids[slot]
+				var actor=sim.members[i]
+				var notice="等待射程内目标"
+				if actor.ult_requested:notice="已排队，等待目标"
+				elif actor.energy<100:notice="能量未满  %d / 100"%floori(actor.energy)
+				elif onboarding_combat() and not guided_ultimate_slots().has(slot):notice="请先释放已点亮的战舰"
+				elif sim.request_ultimate(i):notice="指令确认 · 待锁敌"
+				command_hint=Kit.NAMES[i].split(" · ")[0]+"   /   "+notice
+				hint_left=1.15
 				return
-	if terminal():
+	if terminal() and ult_shots.is_empty():
 		if key==KEY_ENTER or (click and box(674,95,150,38).has_point(p)):begin()
 
 func exit_to_voyage_hub():
@@ -277,8 +326,8 @@ func _draw():
 	var module_activity=[]
 	for i in Kit.COUNT:
 		module_activity.append(sim.members[i].flash if sim.members.size()==Kit.COUNT else 0.0)
-	fleet_with_modules(active_ship_ids(),module_activity,sim.fighter_hit if sim.wave>0 else 0.0,0.43)
-	if terminal():
+	fleet_with_modules(active_ship_ids(),module_activity,sim.fighter_hit if sim.wave>0 else 0.0,0.43,sim.members)
+	if terminal() and ult_shots.is_empty():
 		pass
 	else:
 		for e in sim.enemies:
@@ -291,7 +340,7 @@ func _draw():
 		for f in sim.events:draw_fx(f)
 	world_zoom=1.0
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
-	if terminal():
+	if terminal() and ult_shots.is_empty():
 		var terminal_title={"ready":"航行舰队待命","won":"星系航段完成","lost":"行星 X 航行受阻"}[sim.state]
 		label(426,116,terminal_title,21,CREAM,true)
 		btn(box(674,95,150,38),"开始航段   ENTER" if sim.state=="ready" else "重新部署",true)
@@ -303,13 +352,37 @@ func _draw():
 	bottom_hud()
 	if sim.operation==0 and sim.wave==1 and sim.state in ["fight","intermission"]:
 		draw_combat_hint()
+	draw_cast_feedback()
 	if pause_menu:draw_pause_menu()
+
+func draw_cast_feedback():
+	if hint_left>0:label(34,507,command_hint,18,Color(GOLD,minf(1,hint_left*4)),true)
+	for cue in ult_shots:
+		var t=cue.age/1.1
+		var origin=Space.CENTER+(cue.origin-Space.CENTER)*.70
+		var axis=Vector2.from_angle(cue.facing)
+		var tint=Ordnance.TINT[cue.i]
+		for j in 3:
+			var phase=clampf(t*2.8-j*.15,0,1)
+			if phase<=0 or phase>=1:continue
+			draw_arc(origin,10+phase*67,cue.facing-2.3,cue.facing+2.3,40,Color(tint,1-phase),3,true)
+			Ordnance.ray(self,origin+axis*(8+phase*20),origin+axis*(12+phase*70),tint,2,1-phase)
+	if ult_shots.is_empty():return
+	var shot=ult_shots.back()
+	var i=int(shot.i)
+	var t=shot.age/1.1
+	var alpha=clampf((1-t)*4,0,1)
+	var x=33-28*exp(-20*t)
+	var c=Ordnance.TINT[i]
+	draw_texture_rect_region(FLEET,box(x,164,150,112),Rect2(i%4*256,int(i/4)*192,256,192),Color(1,1,1,alpha))
+	label(x+136,200,"终结技启动   /   "+Kit.NAMES[i],15,Color(c,alpha),true)
+	label(x+136,239,TalentTree.ACTIONS[i][3].name,32,Color(CREAM,alpha),true)
 
 func draw_combat_hint():
 	draw_rect(box(22,123,1156,31),Color("#101a2a",0.94))
 	rect(22,123,4,31,MINT)
 	if has_method("onboarding_step") and str(call("onboarding_step"))!="complete":
-		label(36,144,"自动迎击中 · 点击亮起的战舰头像释放终结技。",13,PAPER)
+		label(36,144,"全向迎击中 · 点亮起的舰卡或按对应数字键释放终结技。",13,PAPER)
 		return
 	label(36,144,"自动交战；能量环变金后，点击对应战舰头像释放终结技。敌舰接触行星时会造成伤害。",13,PAPER)
 	draw_status_marker(Vector2(936,138),true,MINT,clock,0.82)
@@ -406,7 +479,11 @@ func bottom_hud():
 		var i=int(sim.active_ids[slot])
 		var actor=sim.members[i]
 		var card_color=UNIFORMS[i]
-		rect(x,587,184,3,card_color)
+		draw_rect(r,Color("#496172"),false,1)
+		rect(x,587,card_width,3,card_color)
+		if guided:
+			draw_texture_rect_region(FLEET,box(x+card_width-145,653,140,90),Rect2((i%4)*256,int(i/4)*192,256,192),Color(0.65,0.85,0.9,0.42))
+			label(x+12,728,"FD   /   %02d       FLIGHT CONTROL"%(i+1),12,MINT)
 		if actor.flash>0:ring(Vector2(x+31,616),27,25,Color(card_color,0.18+actor.flash*0.45),2.2)
 		battleship(Vector2(x+31,616),i,actor.energy/100.0)
 		var short_name=Kit.NAMES[i].split("·")[0].strip_edges()
@@ -426,7 +503,7 @@ func bottom_hud():
 		label(center.x-11,center.y+5,"终" if can_release else ("满" if energy>=100 else "%d"%roundi(energy)),13,CREAM if can_release else PAPER,true)
 		if can_release:draw_status_marker(center+Vector2(0,-31),true,GOLD,i,0.78)
 		if guided:
-			var action_hint="点击释放" if can_release else ("等待指令" if energy>=100 else "自动攻击")
+			var action_hint="点击释放  [%d]"%(slot+1) if can_release else ("已排队 · 等待目标" if actor.ult_requested else ("等待指令" if energy>=100 else "自动攻击"))
 			label(x+12,676,action_hint,13,GOLD if can_release else FADE)
 			continue
 		var stat=Kit.stats(i,builds[i])
@@ -440,7 +517,7 @@ func bottom_hud():
 		for marker in markers:
 			draw_status_marker(Vector2(pos,708),marker[0],marker[1],pos,1.0)
 			pos+=23
-		label(x+96,716,"终结技可用" if energy>=100 else "自动交战",11,GOLD if energy>=100 else FADE)
+		label(x+86,716,("待锁敌" if actor.ult_requested else "终结技 [%d]"%(slot+1)) if energy>=100 else "自动交战",12,GOLD if energy>=100 else FADE)
 
 func draw_pause_menu():
 	rect(0,0,1200,760,Color(DARK,0.72))
@@ -466,6 +543,7 @@ func draw_pause_menu():
 	btn(box(420,440,360,48),"战斗速度   ·   ×%d"%rate)
 	btn(box(420,496,360,48),"返回远征舱")
 
+const Ordnance=preload("res://ordnance.gd")
 func draw_fx(f):
 	var p=pt(f.p)-Vector2(0,12)
 	if f.k in ["heal","shield"]:p=planet_screen_pos()-Vector2(0,12)
@@ -474,63 +552,22 @@ func draw_fx(f):
 	var r=clampf(f.life/f.max,0,1)
 	var col=UNIFORMS[f.i]
 	var direction=(p-a).normalized()
-	var normal=direction.orthogonal()
-	if f.k.begins_with("shotgun"):
-		var spread=13.0 if f.k=="shotgun" else (20.0 if f.k=="shotgun_enhanced" else 27.0)
-		for pellet in 7:
-			var offset=(float(pellet)-3.0)*spread/3.0
-			var start=a+normal*offset*0.12
-			var end=p+normal*offset
-			line(start,start.lerp(end,0.76),Color(GOLD,r*0.35),7*r+1)
-			line(start,end,Color(CREAM,r*0.88),1.2)
-			pixel_disc(a+direction*9,5*r+2,Color(CREAM,r*0.75))
-		if f.k!="shotgun":ring(p,9+(1-r)*15,8+(1-r)*12,Color(GOLD,r*0.72),2)
-	elif f.k.begins_with("arc"):
-		var previous=a
-		for step_id in range(1,7):
-			var t=step_id/6.0
-			var offset=sin(step_id*2.7+f.i*1.9)*(10+step_id%2*5)*(0.4+r*0.6)
-			var point=a.lerp(p,t)+normal*offset
-			line(previous,point,Color(MINT,r*0.45),6*r+1)
-			line(previous,point,Color(CREAM,r),2)
-			previous=point
-		line(previous,p,Color(CREAM,r),2)
-		for spark in 4:
-			var t=0.38+spark*0.14
-			var spark_pos=a.lerp(p,t)+normal*sin((spark+1)*2.7+f.i*1.9)*12
-			line(spark_pos-normal*4,spark_pos+normal*4,Color(MINT,r),1.5)
-	elif f.k in ["laser","laser_enhanced","laser_ult","chain","prism_chain"]:
-		var beam_width=6.0 if f.k=="laser" else (10.0 if f.k=="laser_enhanced" else 15.0)
-		line(a,p,Color(col,r*0.22),beam_width*2)
-		line(a,p,Color(MINT,r*0.75),beam_width)
-		line(a,p,Color(CREAM,r),2.0 if f.k in ["chain","prism_chain"] else 3.0)
-		if f.k in ["laser_enhanced","laser_ult","prism_chain"]:
-			for flare in 3:ring(p,7+flare*6+(1-r)*9,5+flare*4+(1-r)*7,Color(BLUE,r*(0.7-flare*0.12)),1.4)
-		else:pixel_disc(p,3*r+1,Color(CREAM,r))
-	elif f.k.begins_with("engineer"):
-		var progress=1-r
-		var orb=a.lerp(p,progress)+normal*sin(progress*PI)* (15 if f.k=="engineer" else 27)
-		line(a,orb,Color(BLUE,r*0.55),2)
-		line(orb-direction*8,orb,Color(CREAM,r),2)
-		rect(orb.x-3,orb.y-3,6,6,Color(BLUE,r))
-		ring(orb,8+(1-r)*5,8+(1-r)*5,Color(BLUE,r*0.8),1.4)
+	if f.k.begins_with("shotgun") or f.k.begins_with("arc") or f.k.begins_with("laser") or f.k.begins_with("engineer") or f.k in ["chain","prism_chain"]:
+		var muzzle=module_screen_pos(f.i,active_ship_ids()) if f.src==null else pt(f.src)
+		Ordnance.attack(self,f,muzzle,pt(f.p))
+		return
 	elif f.k=="bullet":
 		var tip=a.lerp(p,minf(1,(1-r)*6))
 		line(tip,tip-direction*10,Color(GOLD,r),3)
 	elif f.k=="shield":
 		var hull_center=fighter_screen_pos()
-		for layer in 3:ring(hull_center,56+layer*12,40+layer*10,Color(BLUE,r*(0.8-layer*0.17)),2.2)
+		for j in 6:
+			var start=TAU*j/6+0.08
+			draw_arc(hull_center,42+(1-r)*12,start,start+.85,2 if f.i==6 else 12,Color(Ordnance.TINT[f.i],r),2.4,true)
 	elif f.k=="monster_skill":
-		var enemy_color=Color(RED,r)
-		if f.src!=null:
-			line(a,p,Color(RED,r*0.24),11*r+3)
-			line(a,p,Color(RED,r*0.8),5*r+1)
-			var travel=1-r
-			var pulse=a.lerp(p,travel)
-			rect(pulse.x-3,pulse.y-3,6,6,Color(CREAM,r*0.88))
-		for layer in 3:ring(p,7+layer*8+(1-r)*18,7+layer*6+(1-r)*13,Color(enemy_color,r*(0.9-layer*0.2)),1.8)
+		Ordnance.hostile(self,f,f.src,f.p)
 	elif f.k=="monster_passive":
-		for layer in 3:ring(p,8+layer*9+(1-r)*16,8+layer*7+(1-r)*12,Color(BLUE,r*(0.8-layer*0.18)),1.8)
+		for layer in 2:ring(p,8+layer*9+(1-r)*16,8+layer*7+(1-r)*12,Color(Ordnance.VENOM,r*(0.8-layer*0.18)),1.8)
 	elif f.k=="reaction":
 		for layer in 3:ring(p,8+layer*9+(1-r)*26,7+layer*7+(1-r)*18,Color(GOLD,r*(0.9-layer*0.2)),2.2)
 		for spark in 6:
@@ -582,16 +619,11 @@ func draw_fx(f):
 		var source_shift=(float(posmod(int(f.i),Kit.COUNT))-2.5)*9.0 if f.i>=0 else 0.0
 		var vertical_shift=8.0 if f.i>=0 and posmod(int(f.i),2)==0 else 0.0
 		var number_pos=p+Vector2(-width*0.5+source_shift,-rise-vertical_shift)
-		rect(number_pos.x-4,number_pos.y-18,width+8,24,Color(DARK,r*0.68))
-		rect(number_pos.x-4,number_pos.y-18,3,24,Color(number_color,r))
 		label(number_pos.x+2,number_pos.y+1,f.text,number_size,Color(number_color,r),true)
 	elif f.k=="skill_name" and str(f.text)!="":
 		var rise=(1-r)*25.0
 		var width=clampf(str(f.text).length()*17.0+30.0,86.0,200.0)
 		var name_pos=p+Vector2(-width*0.5,-rise-23)
-		var name_color=RED if f.side=="enemy" else UNIFORMS[posmod(int(f.i),UNIFORMS.size())]
-		rect(name_pos.x,name_pos.y-20,width,27,Color(DARK,0.92*r))
-		rect(name_pos.x,name_pos.y-20,width,2,Color(name_color,r))
 		label(name_pos.x+10,name_pos.y,str(f.text),16,Color(CREAM,r),true)
 
 func build_page():

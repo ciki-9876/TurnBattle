@@ -127,7 +127,7 @@ func _run():
 	var off_lane_fleet=six_ships.spawn(0,5)
 	var single_covered=one_ship.act(0,[off_lane_single])
 	var fleet_covered=six_ships.act(5,[off_lane_fleet])
-	expect(not single_covered and fleet_covered and off_lane_fleet.hp<off_lane_fleet.max,"编队变化会改变可覆盖航路和实际伤害")
+	expect(single_covered and fleet_covered and off_lane_single.hp<off_lane_single.max and off_lane_fleet.hp<off_lane_fleet.max,"单舰与满编舰队均能转向并伤害射程内的侧翼敌人")
 	var hunt=Core.new()
 	hunt.setup(game.builds,55,0,game.formation_ids,"hunt")
 	hunt.operation=2

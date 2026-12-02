@@ -505,7 +505,7 @@ func _process(dt):
 				codex_changed=record_codex("relics",int(relic.get("set",0))) or codex_changed
 		if not drops.is_empty() or codex_changed:
 			book.save()
-		if sim.state in ["won","lost"]:
+		if sim.state in ["won","lost"] and ult_shots.is_empty():
 			var completed_mode=sim.mode
 			report=book.settle(sim,op,battle_focus())
 			if completed_mode=="tutorial" and sim.state=="won":
@@ -785,12 +785,9 @@ func _draw():
 func skyline():
 	var guided=is_onboarding()
 	var r=box(40,100,741,420)
-	draw_rect(r,Color("#172238"))
-	for j in 54:
-		var sx=roundf(52+fmod(j*129.4+clock*(18+j%4*7),711))
-		var sy=roundf(109+fmod(j*57.61,365))
-		rect(sx,sy,2 if j%5 else 3,2 if j%5 else 3,Color("#90a9bd",0.68))
-	var origin=Vector2(402,310)
+	draw_texture_rect(RIFT,r,false)
+	draw_rect(r,Color("#456674"),false,1)
+	var origin=Vector2(489,322)
 	var destination=Vector2(682,192)
 	for dash in 14:
 		var a=float(dash)/16.0
@@ -800,14 +797,13 @@ func skyline():
 		var direction=Vector2.from_angle(TAU*ray/8.0+clock*0.08)
 		line(star-direction*5,star+direction*(26 if ray%2==0 else 17),Color(GOLD,0.74),2)
 	ring(star,30,30,Color(GOLD,0.35),1)
-	planet_x(origin)
-	for ship in Space.SECTOR_COUNT:battleship(origin+Space.direction(ship)*Space.SHIP_ORBIT_RADIUS,ship,0.0)
+	planet_x(origin,0,1.58)
+	for ship in formation_ids:battleship(origin+Space.direction(ship)*171,ship,0.0,1.3)
 	for j in 10:
 		var point=Vector2(101+j*58,164+posmod(j*73,295))
 		rect(point.x,point.y,3,3,Color("#a2bcc9",0.6))
-	if not guided:
-		rect(61,125,192,29,INK)
-		label(72,145,"AUTOPILOT   /   ROUTE 01",13,GOLD,true)
+	rect(61,125,205,29,INK)
+	label(72,145,"AUTOPILOT   /   ROUTE 01",13,GOLD,true)
 	label(68,231,"行星 X",53,CREAM,true)
 	label(71,272,"自主航行 · 寻找新家园",23,PAPER)
 	if not guided:label(67,500,"当前编队    /    %d 艘护航舰 · 自动索敌 · 星系补能"%formation_ids.size(),15,MINT,true)
@@ -976,26 +972,28 @@ func comics_page():
 	var panels=COMICS[comic_episode]
 	comic_panel=clampi(comic_panel,0,panels.size()-1)
 	var scene=panels[comic_panel]
-	# A quiet, high-contrast starfield keeps the text legible while the orbit art carries the scene.
-	for j in 36:
-		var x=54+posmod(j*137,1080)
-		var y=110+posmod(j*71,565)
-		rect(x,y,2 if j%4 else 3,2 if j%4 else 3,Color("#9bb7c8",0.55))
-	var center=Vector2(314,386)
-	planet_x(center)
-	ring(center,151,151,Color(MINT,0.42),1.4)
-	for id in mini(Kit.COUNT,4):
-		var p=center+Vector2.from_angle(TAU*id/4.0+clock*0.025)*215.0
-		battleship(p,id,0.0)
-	draw_rect(box(500,180,657,405),Color("#d9e7e5",0.96))
-	rect(500,180,657,5,GOLD)
-	label(534,227,"航行漫画   /   %02d · %02d"%[["prologue","first_battle","rescue","spectrum","flagship"].find(comic_episode)+1,comic_panel+1],13,PLUM)
-	label(534,290,scene[0],26,INK,true)
+	var episode=["prologue","first_battle","rescue","spectrum","flagship"].find(comic_episode)
+	draw_texture_rect(RIFT,box(40,91,1118,590),false)
+	draw_rect(box(40,91,1118,590),Color("#3b5364"),false,1)
+	var center=[Vector2(241,369),Vector2(180,404),Vector2(290,333)][comic_panel]
+	var magnify=[1.94,1.45,1.12][comic_panel]
+	planet_x(center,0,magnify)
+	draw_arc(center,100*magnify+24,0.4,4.8,100,Color(MINT,0.4),1,true)
+	var hero=1 if comic_episode=="rescue" else 0
+	battleship(center+Vector2(105,128),hero,0,2.1+0.7*comic_panel)
+	label(66,139,"FIG. %02d     /     ORBITAL SURVEY"%(episode+1),14,MINT,true)
+	label(66,641,"X    /    VOYAGER ARCHIVE",14,CREAM,true)
+	draw_rect(box(500,180,657,405),Color("#101d2b",0.96))
+	draw_rect(box(500,180,657,405),Color("#53717f"),false,1)
+	rect(500,180,95,4,GOLD)
+	label(534,227,"远征档案   /   FLIGHT RECORDER     %02d . %02d"%[episode+1,comic_panel+1],14,MINT)
+	label(534,290,scene[0],26,CREAM,true)
 	var body=str(scene[1])
 	for row in 4:
 		var start=row*31
-		if start<body.length():label(534,342+row*31,body.substr(start,31),18,PLUM)
-	label(534,543,"●  "+"●  ".repeat(comic_panel)+"○  "+"○  ".repeat(maxi(0,panels.size()-comic_panel-1)),15,BLUE)
+		if start<body.length():label(534,342+row*31,body.substr(start,31),18,PAPER)
+	for j in panels.size():rect(534+j*46,532,38,3,GOLD if j==comic_panel else FADE)
+	label(534,565,"TRANSMISSION    /    %02d OF %02d"%[comic_panel+1,panels.size()],12,MINT)
 	if not is_onboarding():control(box(534,604,185,44),"跳过本章","story_skip")
 	var next_box=box(925,604,205,44) if not is_onboarding() else box(716,604,205,44)
 	control(next_box,"%s  →"%("继续" if comic_panel+1<panels.size() else "完成"),"story_next",true)

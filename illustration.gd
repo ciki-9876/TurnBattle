@@ -11,9 +11,12 @@ const MINT=Color("#65c9c6")
 const RED=Color("#e47c68")
 const BLUE=Color("#9d90cf")
 const UNIFORMS=[Color("#e47c68"),Color("#65c9c6"),Color("#e5b568"),Color("#9d90cf"),Color("#c96272"),Color("#65c9c6"),Color("#78a9e8"),Color("#d28ad4")]
-const ENEMY_TEX=[preload("res://assets/pixel/enemy_scout.png"),preload("res://assets/pixel/enemy_armored.png"),preload("res://assets/pixel/enemy_interceptor.png"),preload("res://assets/pixel/enemy_flagship.png")]
+const HOSTILES=preload("res://assets/voyage/hostiles.png")
 const Space=preload("res://space_layout.gd")
 const Kit=preload("res://squad.gd")
+const HAVEN=preload("res://assets/voyage/haven.png")
+const RIFT=preload("res://assets/voyage/rift.jpg")
+const FLEET=preload("res://assets/voyage/fleet.png")
 var font:Font
 var heavy:Font
 var clock=0.0
@@ -28,7 +31,7 @@ func set_object_transform(position,rotation=0.0,scale=1.0):
 	draw_set_transform(screen_position,rotation,Vector2.ONE*scale*world_zoom)
 
 func art_init():
-	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	var system_font=SystemFont.new()
 	system_font.font_names=PackedStringArray(["Microsoft YaHei UI","Microsoft YaHei","微软雅黑"])
 	system_font.antialiasing=TextServer.FONT_ANTIALIASING_GRAY
@@ -73,17 +76,16 @@ func module_screen_pos(i,active_ids=[]):
 	for ship_id in ids:
 		if Kit.sector(int(ship_id))==sector:same.append(int(ship_id))
 	var slot=same.find(i)
-	var lateral=(float(slot)-float(maxi(0,same.size()-1))*0.5)*27.0
-	var direction=Space.direction(sector)
-	return Space.CENTER+direction*Space.SHIP_ORBIT_RADIUS+direction.orthogonal()*lateral
+	return Space.berth(sector,slot,same.size())
 
 func stage():
-	rect(18,82,1164,462,Color("#111927"))
-	for i in 60:
-		var sx=28+posmod(i*137+int(clock*6.0*(1+i%3)),1140)
-		var sy=90+posmod(i*83,440)
-		var star_color=Color("#74869a",0.32+float(i%4)*0.1)
-		rect(sx,sy,2 if i%7 else 3,2 if i%7 else 3,star_color)
+	var r=Rect2(18,82,1164,462)
+	draw_texture_rect(RIFT,r,false,Color(0.78,0.87,0.93))
+	draw_rect(r,Color("#41616c"),false,1)
+	for j in 27:
+		var x=40+j*43
+		rect(x,534,1,7 if j%5==0 else 3,FADE)
+	label(35,521,"ORBITAL TELEMETRY   /   LIVE",12,MINT)
 
 func orbit_guides():
 	for sector in Space.SECTOR_COUNT:
@@ -131,32 +133,19 @@ func person(p,i,action):
 
 func planet_x(p,hit=0.0,art_scale=1.0):
 	var s=art_scale
-	ring(p,92*s,92*s,Color(MINT,0.28),2)
-	pixel_disc(p,82*s,Color("#28394d"))
-	pixel_disc(p,74*s,Color("#627585"))
-	poly([p+Vector2(-63,-13)*s,p+Vector2(-50,-34)*s,p+Vector2(-32,-38)*s,p+Vector2(-19,-29)*s,p+Vector2(-8,-34)*s,p+Vector2(8,-22)*s,p+Vector2(23,-20)*s,p+Vector2(37,-8)*s,p+Vector2(54,-5)*s,p+Vector2(47,8)*s,p+Vector2(30,13)*s,p+Vector2(17,29)*s,p+Vector2(-2,34)*s,p+Vector2(-13,24)*s,p+Vector2(-31,28)*s,p+Vector2(-46,14)*s],Color("#88918b"))
-	poly([p+Vector2(-59,-7)*s,p+Vector2(-43,-22)*s,p+Vector2(-27,-25)*s,p+Vector2(-17,-18)*s,p+Vector2(-5,-25)*s,p+Vector2(6,-17)*s,p+Vector2(25,-14)*s,p+Vector2(35,-4)*s,p+Vector2(50,0)*s,p+Vector2(42,7)*s,p+Vector2(24,10)*s,p+Vector2(11,23)*s,p+Vector2(-2,27)*s,p+Vector2(-15,17)*s,p+Vector2(-29,21)*s,p+Vector2(-42,9)*s],Color("#a99a7a"))
-	pixel_disc(p+Vector2(-39,17)*s,8*s,Color("#526477"))
-	ring(p+Vector2(-39,17)*s,8*s,6*s,Color("#c7b38d",0.82),1.5)
-	pixel_disc(p+Vector2(28,-28)*s,7*s,Color("#526477"))
-	ring(p+Vector2(28,-28)*s,7*s,5*s,Color("#c7b38d",0.78),1.5)
-	line(p+Vector2(-68,-5)*s,p+Vector2(-52,-3)*s,Color("#c7b38d",0.75),1.5)
-	line(p+Vector2(40,32)*s,p+Vector2(57,27)*s,Color("#c7b38d",0.72),1.5)
+	draw_texture_rect(HAVEN,Rect2(p-Vector2.ONE*104*s,Vector2.ONE*208*s),false)
 	if hit>0.01:
 		ring(p,86*s,86*s,Color(RED,clampf(hit*1.6,0.0,0.88)),2.5)
 		pixel_disc(p,76*s,Color(RED,clampf(hit*0.28,0.0,0.18)))
 
-func battleship(p,i,activity=0.0):
-	var direction=Space.direction(Kit.sector(i))
-	set_object_transform(p,direction.angle())
-	poly([Vector2(-18,-5),Vector2(-8,-8),Vector2(-1,-13),Vector2(8,-10),Vector2(18,0),Vector2(8,10),Vector2(-1,13),Vector2(-8,8),Vector2(-18,5)],INK)
-	poly([Vector2(-14,-4),Vector2(-5,-6),Vector2(3,-8),Vector2(14,0),Vector2(3,8),Vector2(-5,6),Vector2(-14,4)],UNIFORMS[i].darkened(0.15))
-	poly([Vector2(-8,-3),Vector2(2,-5),Vector2(11,0),Vector2(2,5),Vector2(-8,3)],UNIFORMS[i])
-	rect(-13,-2,7,4,Color("#dce3d3"))
-	rect(4,-2,6,4,GOLD)
+func battleship(p,i,activity=0.0,portrait_scale=1.0,heading=null):
+	set_object_transform(p,Space.direction(Kit.sector(i)).angle() if heading==null else heading,portrait_scale)
+	var thrust=5+sin(clock*13+i)*1.4+activity*5
+	for y in [-6,6]:
+		poly([Vector2(-18,y-2),Vector2(-18-thrust,y),Vector2(-18,y+2)],Color("#7cdeeb",0.85))
+	draw_texture_rect_region(FLEET,Rect2(-30,-22.5,60,45),Rect2((i%4)*256,int(i/4)*192,256,192))
 	if activity>0.35:
-		rect(14,-3,10,6,Color(CREAM,clampf(activity,0.0,1.0)))
-		ring(Vector2(0,0),22,16,Color(UNIFORMS[i],0.85),2)
+		draw_circle(Vector2(23,0),3,Color(CREAM,clampf(activity,0.0,1.0)),true,-1,true)
 	reset_draw_transform()
 
 func fleet_around_planet(activity=[],hit=0.0,planet_scale=1.0):
@@ -165,12 +154,12 @@ func fleet_around_planet(activity=[],hit=0.0,planet_scale=1.0):
 		var pulse=float(activity[i]) if activity.size()>i else 0.0
 		battleship(module_screen_pos(i),i,pulse)
 
-func fleet_with_modules(ship_ids,activity=[],hit=0.0,planet_scale=1.0):
+func fleet_with_modules(ship_ids,activity=[],hit=0.0,planet_scale=1.0,actors=[]):
 	planet_x(Space.CENTER,hit,planet_scale)
 	for ship_id in ship_ids:
 		var id=int(ship_id)
 		var pulse=float(activity[id]) if activity.size()>id else 0.0
-		battleship(module_screen_pos(id,ship_ids),id,pulse)
+		battleship(module_screen_pos(id,ship_ids),id,pulse,1.0,actors[id].heading if actors.size()>id else null)
 
 func asteroid_art(p,kind,age,hit,id):
 	var scale=1.0 if kind==4 else 0.72
@@ -198,15 +187,17 @@ func asteroid_art(p,kind,age,hit,id):
 	reset_draw_transform()
 
 func thought(p,kind,age,hit,id):
-	if kind>=4:
-		asteroid_art(p,kind,age,hit,id)
-		return
-	var dimensions=[Vector2(72,58),Vector2(78,74),Vector2(72,58),Vector2(108,100)]
-	var size=dimensions[clampi(kind,0,dimensions.size()-1)]
-	var bob=roundf(sin(age*5+id)*1.5)
-	var center=p+Vector2(0,-5+bob)
-	rect(center.x-size.x*0.22,center.y+size.y*0.24,size.x*0.44,3,Color(INK,0.65))
-	var tint=CREAM if hit>0 else Color.WHITE
-	set_object_transform(center,(Space.CENTER-center).angle())
-	draw_texture_rect(ENEMY_TEX[clampi(kind,0,ENEMY_TEX.size()-1)],Rect2(-size*0.5,size),false,tint)
+	var size=Vector2(1,.875)*[56,70,58,112,62,43][kind]
+	var facing=(Space.CENTER-p).angle()
+	set_object_transform(p,facing)
+	if kind!=4:
+		var half=size.x*.22
+		var reach=half*(1.3+.25*sin(age*19+id))*(1.8 if kind in [2,5] else 1.0)
+		var plume=Color("#ed456c") if kind!=2 else Color("#ba58ed")
+		for offset in [-.13,.13]:
+			var base=Vector2(-half,size.y*offset)
+			draw_colored_polygon(PackedVector2Array([base+Vector2(0,-3),base+Vector2(-reach,0),base+Vector2(0,3)]),Color(plume,.72))
+	if kind>=4:set_object_transform(p,facing+age*.45+id)
+	var tex_region=Rect2(kind%3*256,int(kind/3)*224,256,224)
+	draw_texture_rect_region(HOSTILES,Rect2(-size*.5,size),tex_region,Color(1.65,1.3,1.3) if hit>0 else Color.WHITE)
 	reset_draw_transform()

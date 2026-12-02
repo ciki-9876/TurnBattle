@@ -3,31 +3,31 @@ extends RefCounted
 const SKILL_MAX=10
 const ACTIONS=[
 	[
-		{"id":"basic","name":"赤羽速射","short":"普攻","icon":"basic","path_type":"single","description":"自动锁定本舰负责扇区内的目标，以热能弹丸压制并削弱装甲。"},
-		{"id":"enhanced","name":"穿甲脉冲","short":"强化攻击","icon":"enhanced","path_type":"split","description":"每三次常规行动蓄能；覆盖负责扇区与相邻两个扇区。"},
+		{"id":"basic","name":"赤羽速射","short":"普攻","icon":"basic","path_type":"single","description":"全向锁定射程内逼近行星的目标，以热能弹丸压制并削弱装甲。"},
+		{"id":"enhanced","name":"穿甲脉冲","short":"强化攻击","icon":"enhanced","path_type":"split","description":"每三次常规行动蓄能；覆盖主目标与相邻两个扇区。"},
 		{"id":"passive","name":"破阵协议","short":"被动","icon":"passive","path_type":"inherit","description":"命中已破韧目标时追加削韧；被动沿触发技能覆盖的方向生效。"},
-		{"id":"ultimate","name":"赤隼齐射","short":"终结技","icon":"ultimate","path_type":"split","description":"玩家手动释放，在负责方向周围发动重型齐射并大幅削甲。"}
+		{"id":"ultimate","name":"赤隼齐射","short":"终结技","icon":"ultimate","path_type":"split","description":"手动释放，在主目标方向及相邻方向发动重型齐射并大幅削甲。"}
 	],
 	[
-		{"id":"basic","name":"雷网锁定","short":"普攻","icon":"basic","path_type":"split","description":"电磁链路扫过负责扇区与相邻方向，为命中目标施加锁定。"},
+		{"id":"basic","name":"雷网锁定","short":"普攻","icon":"basic","path_type":"split","description":"电磁链路扫过目标扇区与相邻方向，为命中目标施加锁定。"},
 		{"id":"enhanced","name":"交叉电弧","short":"强化攻击","icon":"enhanced","path_type":"split","description":"蓄成高压电弧，穿过相邻三个轨道扇区。"},
 		{"id":"passive","name":"协同供能","short":"被动","icon":"passive","path_type":"inherit","description":"命中锁定目标时额外回复能量；被动沿触发技能覆盖的扇区生效。"},
 		{"id":"ultimate","name":"环域电磁脉冲","short":"终结技","icon":"ultimate","path_type":"all","description":"玩家手动释放，对六个轨道方向发射电磁脉冲并刷新锁定。"}
 	],
 	[
-		{"id":"basic","name":"光矛狙击","short":"普攻","icon":"basic","path_type":"single","description":"聚焦负责扇区内的高耐久目标；锁定目标可被光束传导。"},
+		{"id":"basic","name":"光矛狙击","short":"普攻","icon":"basic","path_type":"single","description":"全向扫描射程内的高耐久目标；锁定目标可被光束传导。"},
 		{"id":"enhanced","name":"棱镜折射","short":"强化攻击","icon":"enhanced","path_type":"split","description":"每三次行动蓄成棱镜齐射，折射至相邻轨道扇区。"},
 		{"id":"passive","name":"过载校准","short":"被动","icon":"passive","path_type":"inherit","description":"攻击已锁定目标时造成额外伤害；被动沿触发技能覆盖的扇区生效。"},
-		{"id":"ultimate","name":"日冕贯穿束","short":"终结技","icon":"ultimate","path_type":"single","description":"玩家手动释放，对负责方向的高威胁目标造成巨额光束伤害并传导。"}
+		{"id":"ultimate","name":"日冕贯穿束","short":"终结技","icon":"ultimate","path_type":"single","description":"玩家手动释放，对射程内的高威胁目标造成巨额光束伤害并传导。"}
 	],
 	[
-		{"id":"basic","name":"护航火力","short":"普攻","icon":"basic","path_type":"single","description":"压制负责扇区目标，并以自身装甲为行星 X 生成护盾。"},
+		{"id":"basic","name":"护航火力","short":"普攻","icon":"basic","path_type":"single","description":"压制射程内的目标，并以自身装甲为行星 X 生成护盾。"},
 		{"id":"enhanced","name":"壁垒弹幕","short":"强化攻击","icon":"enhanced","path_type":"split","description":"蓄成护航弹幕，扫过相邻轨道扇区并强化护盾。"},
 		{"id":"passive","name":"应急修复协议","short":"被动","icon":"passive","path_type":"inherit","description":"部署护盾时修复行星 X；被动沿支援程序生效。"},
 		{"id":"ultimate","name":"星环全域充能","short":"终结技","icon":"ultimate","path_type":"all","description":"玩家手动释放，覆盖六个轨道方向、强化护盾、修复行星并为舰队充能。"}
 	],
 	[
-		{"id":"basic","name":"陨星重炮","short":"普攻","icon":"basic","path_type":"single","description":"以重型热能炮攻击负责扇区目标，持续压低敌方装甲。"},
+		{"id":"basic","name":"陨星重炮","short":"普攻","icon":"basic","path_type":"single","description":"以重型热能炮攻击射程内的目标，持续压低敌方装甲。"},
 		{"id":"enhanced","name":"裂阵炮击","short":"强化攻击","icon":"enhanced","path_type":"split","description":"蓄力后轰击相邻扇区，造成范围穿甲冲击。"},
 		{"id":"passive","name":"碎甲追猎","short":"被动","icon":"passive","path_type":"inherit","description":"命中破韧目标时追加削韧；效果沿触发技能覆盖的方向生效。"},
 		{"id":"ultimate","name":"陨星坠击","short":"终结技","icon":"ultimate","path_type":"split","description":"玩家手动引导重炮，对三个相邻方向发动毁伤齐射。"}
@@ -39,13 +39,13 @@ const ACTIONS=[
 		{"id":"ultimate","name":"风暴折跃","short":"终结技","icon":"ultimate","path_type":"all","description":"玩家手动释放，对六个轨道方向发动风压脉冲并刷新标记。"}
 	],
 	[
-		{"id":"basic","name":"棱镜护卫","short":"普攻","icon":"basic","path_type":"single","description":"攻击负责方向的目标，并为行星 X 生成少量护盾。"},
+		{"id":"basic","name":"棱镜护卫","short":"普攻","icon":"basic","path_type":"single","description":"攻击射程内的目标，并为行星 X 生成少量护盾。"},
 		{"id":"enhanced","name":"光幕折返","short":"强化攻击","icon":"enhanced","path_type":"split","description":"向相邻方向展开棱镜光幕，削弱敌方火力并强化护盾。"},
 		{"id":"passive","name":"棱卫协议","short":"被动","icon":"passive","path_type":"inherit","description":"护盾吸收攻击时积蓄能量；效果沿触发技能方向生效。"},
 		{"id":"ultimate","name":"棱镜穹顶","short":"终结技","icon":"ultimate","path_type":"all","description":"为行星 X 展开环域护盾，并压制全向目标。"}
 	],
 	[
-		{"id":"basic","name":"岚影突刺","short":"普攻","icon":"basic","path_type":"single","description":"对负责方向的目标发起快速电磁突刺。"},
+		{"id":"basic","name":"岚影突刺","short":"普攻","icon":"basic","path_type":"single","description":"对射程内的目标发起快速电磁突刺。"},
 		{"id":"enhanced","name":"相位追猎","short":"强化攻击","icon":"enhanced","path_type":"split","description":"穿越相邻方向，优先攻击带有电磁附着的目标。"},
 		{"id":"passive","name":"超载回路","short":"被动","icon":"passive","path_type":"inherit","description":"击中破韧目标时提升后续电磁伤害；随触发技能方向生效。"},
 		{"id":"ultimate","name":"岚影坠星","short":"终结技","icon":"ultimate","path_type":"bounce","description":"玩家手动释放，向随机方向弹射五次电磁冲击。"}

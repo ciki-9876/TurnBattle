@@ -60,6 +60,11 @@ func setup(loadouts,seed_value,armor_level=0,active_ship_ids=[],battle_mode="hun
 			capacity+=s.hp
 			fighter_defense+=s.defense
 		members.append({"id":i,"active":active,"s":s,"build":build.duplicate(true),"cd":0.0,"energy":0.0,"slow":0.0,"slow_amount":0.0,"last":"待命","flash":0.0,"dealt":0.0,"ults":0,"basic_count":0,"enhanced_ready":false,"ult_requested":false})
+		var sector=Kit.sector(i)
+		var peers=active_ids.filter(func(j):return Kit.sector(j)==sector)
+		members[i].origin=Space.berth(sector,peers.find(i),peers.size())
+		members[i].heading=Space.direction(sector).angle()
+		members[i].lock_id=-1
 	hp=capacity
 	fighter_hit=0.0
 	shield=0
@@ -270,33 +275,37 @@ func repair_fighter(i,amount):
 func request_ultimate(i):
 	if state!="fight" or i<0 or i>=members.size():return false
 	var actor=members[i]
-	if not actor.active or actor.energy<100:return false
+	if not actor.active or actor.energy<100 or actor.ult_requested:return false
 	actor.ult_requested=true
 	return true
 
-func lanes_for(actor,path_type):
-	var main_lane=Kit.sector(actor)
+func lanes_for(main_lane,path_type):
 	if path_type=="all":return range(SECTOR_COUNT)
 	if path_type=="split":
-		return [posmod(main_lane-1,SECTOR_COUNT),main_lane,posmod(main_lane+1,SECTOR_COUNT)]
+		return [main_lane,posmod(main_lane-1,SECTOR_COUNT),posmod(main_lane+1,SECTOR_COUNT)]
 	return [main_lane]
 
 func select_targets(actor,action_index,near,extra_per_lane=0):
 	var action=TalentTree.ACTIONS[actor][action_index]
-	var main_sector=Kit.sector(actor)
-	var sectors=lanes_for(actor,str(action.path_type))
+	var origin=members[actor].origin
+	var eligible=[]
+	var primary=null
+	for e in near:
+		if e.hp<=0 or origin.distance_squared_to(e.p)>ATTACK_RANGE[actor]*ATTACK_RANGE[actor]:continue
+		eligible.append(e)
+		if primary==null or (Kit.archetype(actor)==2 and e.max>primary.max):primary=e
+	if primary==null:return []
+	var main_sector=primary.sector
+	var sectors=lanes_for(main_sector,str(action.path_type))
+	if action.path_type=="all":sectors=[main_sector]+Array(range(SECTOR_COUNT)).filter(func(j):return j!=main_sector)
 	var result=[]
 	for sector in sectors:
 		var sector_targets=[]
 		if Kit.archetype(actor)==2 and sector==main_sector:
-			var best=null
-			for e in near:
-				if e.hp<=0 or e.sector!=sector or e.p.distance_to(Space.CENTER)>ATTACK_RANGE[actor]:continue
-				if best==null or e.max>best.max:best=e
-			if best!=null:sector_targets.append({"enemy":best})
+			sector_targets.append({"enemy":primary})
 		else:
-			for e in near:
-				if e.hp<=0 or e.sector!=sector or e.p.distance_to(Space.CENTER)>ATTACK_RANGE[actor]:continue
+			for e in eligible:
+				if e.sector!=sector:continue
 				sector_targets.append({"enemy":e})
 				if sector_targets.size()>=1+extra_per_lane:break
 		var sector_scale=1.0 if sector==main_sector else (0.62 if action.path_type=="split" else 0.46)
@@ -305,7 +314,7 @@ func select_targets(actor,action_index,near,extra_per_lane=0):
 			result.append(entry)
 	return result
 
-func damage_fighter(e,raw,sector):
+func damage_fighter(e,raw,sector,skill_visual=false):
 	var incoming_scale=1.0
 	if mode=="tutorial":incoming_scale=0.62
 	elif mode=="patrol":
@@ -319,7 +328,7 @@ func damage_fighter(e,raw,sector):
 	hp=maxf(0.0,hp-incoming+absorbed)
 	fighter_hit=0.32
 	var actual=roundi(incoming-absorbed)
-	effect("fighter_hit",sector,Space.surface_point(sector),"",e.p)
+	effect("fighter_hit",sector,Space.surface_point(sector),"",null if skill_visual else e.p,"enemy")
 	if actual>0:effect("damage_number",sector,Space.surface_point(sector),"-%d"%actual,e.p,"enemy")
 	if hp<=0:state="lost"
 	return incoming-absorbed
@@ -352,17 +361,15 @@ func monster_passive_multiplier(e,key):
 func apply_monster_effect(e,skill,lane,effect_data):
 	if state=="lost":return
 	var kind=str(effect_data.get("type",""))
-	var impact_pos=Space.surface_point(lane)
 	match kind:
 		"damage":
 			var raw=float(e.attack)*float(effect_data.get("multiplier",1.0))
-			damage_fighter(e,raw,lane)
+			damage_fighter(e,raw,lane,true)
 		"slow":
 			for module in Kit.modules_for_sector(lane):
 				if not active_ids.has(module):continue
 				members[module].slow=maxf(members[module].slow,float(effect_data.get("duration",1.0)))
 				members[module].slow_amount=maxf(members[module].slow_amount,float(effect_data.get("amount",0.2)))
-			effect("monster_skill",lane,impact_pos,"",e.p)
 		"energy_drain":
 			var focused=Kit.modules_for_sector(lane).filter(func(module):return active_ids.has(module))
 			if not focused.is_empty():
@@ -371,7 +378,6 @@ func apply_monster_effect(e,skill,lane,effect_data):
 					if members[module].energy<members[drained].energy:drained=module
 				var amount=minf(members[drained].energy,float(effect_data.get("amount",0.0)))
 				members[drained].energy-=amount
-				effect("monster_skill",lane,impact_pos,"",e.p)
 		"spawn":
 			spawn(int(effect_data.get("monster_id",2)),lane)
 			trigger_monster_passive(e,"on_summon")
@@ -383,7 +389,7 @@ func cast_monster_skill(e,skill,index):
 	var lanes=monster_lanes(e.sector,skill)
 	for lane in lanes:
 		for effect_data in skill.get("effects",[]):apply_monster_effect(e,skill,lane,effect_data)
-		effect("monster_skill",lane,Space.surface_point(lane),"",e.p)
+		effect("monster_skill",lane,Space.surface_point(lane),skill.id,e.p,"enemy")
 		if state=="lost":return
 	trigger_monster_passive(e,"on_skill")
 
@@ -470,6 +476,8 @@ func act(i,near):
 		a.enhanced_ready=false
 	var target_entry=candidates[0]
 	var target=target_entry.enemy
+	a.lock_id=target.id
+	a.heading=(target.p-a.origin).angle()
 	var skill=TalentTree.ACTIONS[i][action_index].id
 	var title=TalentTree.ACTIONS[i][action_index].name
 	match archetype:
@@ -492,11 +500,6 @@ func act(i,near):
 				hit(i,e,skill_multiplier(i,skill,mult,0.08 if enhanced else 0.04)*entry.scale,(1 if enhanced or ult else 0)*entry.scale,"arc_ult" if ult else ("arc_enhanced" if enhanced else "arc"))
 			if ult and b.soul>=6:gain(2,25)
 		2:
-			for entry in candidates:
-				var e=entry.enemy
-				if e.sector==Kit.sector(i) and e.max>target.max:
-					target=e
-					target_entry=entry
 			var mult=3.5 if ult else (1.95 if enhanced else 1.40)
 			if target.mark>0 and b.signature:mult*=1.22
 			if target.broken>0 and b.soul>=1:mult*=1.3
@@ -524,7 +527,7 @@ func act(i,near):
 				hit(i,entry.enemy,skill_multiplier(i,skill,1.45 if ult else (0.92 if enhanced else 0.55),0.08 if enhanced or ult else 0.04)*entry.scale,0,"engineer_ult" if ult else ("engineer_enhanced" if enhanced else "engineer"))
 	a.last=("终结技 · " if ult else ("强化 · " if enhanced else ""))+title
 	a.flash=1.0
-	if ult or enhanced:effect("skill_name",i,Space.CENTER+Space.direction(i)*Space.SHIP_ORBIT_RADIUS,title,null,"ally")
+	if ult or enhanced:effect("skill_name",i,a.origin,title,null,"ally")
 	if not ult:
 		gain(i,22)
 		if not enhanced:
@@ -620,8 +623,13 @@ func step(dt):
 		a.slow=maxf(0,a.slow-dt)
 		if a.slow<=0:a.slow_amount=0.0
 		a.cd-=dt*(1.0-clampf(a.slow_amount,0.0,0.85) if a.slow>0 else 1.0)
-		if a.cd<=0 and act(i,near):
-			a.cd=ACT_CD[i]*100/a.s.spd
+		for e in near:
+			if e.id==a.lock_id and e.hp>0:
+				a.heading=(e.p-a.origin).angle()
+				break
+		var manual=a.ult_requested and a.energy>=100
+		if (a.cd<=0 or manual) and act(i,near):
+			if not manual:a.cd=ACT_CD[i]*100/a.s.spd
 	for e in enemies.duplicate():
 		if e.hp<=0:
 			trigger_monster_passive(e,"on_death")
