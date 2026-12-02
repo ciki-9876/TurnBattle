@@ -1,12 +1,12 @@
 extends RefCounted
 
 const SECTOR_COUNT=6
-const CENTER=Vector2(430,378)
+const CENTER=Vector2(600,315)
 const PLANET_RADIUS=74.0
-const CONTACT_RADIUS=84.0
+const CONTACT_RADIUS=46.0
 const SHIP_ORBIT_RADIUS=139.0
-const SPAWN_RADIUS_X=383.0
-const SPAWN_RADIUS_Y=235.0
+const SPAWN_RADIUS_X=520.0
+const SPAWN_RADIUS_Y=290.0
 
 static func direction(sector):
 	return Vector2.RIGHT.rotated(TAU*posmod(int(sector),SECTOR_COUNT)/float(SECTOR_COUNT))
@@ -22,4 +22,4 @@ static func spawn_position(angle,scale=0.94):
 	return CENTER+direction_vector*radius*scale
 
 static func surface_point(sector):
-	return CENTER+direction(sector)*(PLANET_RADIUS+16.0)
+	return CENTER+direction(sector)*(CONTACT_RADIUS+8.0)

@@ -7,10 +7,12 @@ const MonsterData=preload("res://monster_data.gd")
 const Space=preload("res://space_layout.gd")
 const SECTOR_COUNT=Space.SECTOR_COUNT
 const LANE_COUNT=SECTOR_COUNT
-const ATTACK_RANGE=[394.0,402.0,420.0,310.0,405.0,400.0]
+const ATTACK_RANGE=[610.0,620.0,640.0,560.0,615.0,620.0,600.0,630.0]
+const BASIC_ATTACK_RANGE=275.0
+const ACT_CD=[1.65,2.55,1.9,3.45,1.95,2.45,3.2,1.75]
 const SECTOR_NAMES=["东向","东南向","西南向","西向","西北向","东北向"]
 const LANE_NAMES=SECTOR_NAMES
-const WAVE_TOTAL=[41,57,66]
+const WAVE_TOTAL=[30,57,66]
 const WAVE_COUNT=3
 const WAVE_NAMES=["星尘漂流带","碎星风暴","恒星系边缘 · 寂潮收割者"]
 var rng=RandomNumberGenerator.new()
@@ -19,6 +21,9 @@ var enemies=[]
 var events=[]
 var state="ready"
 var wave=0
+var max_waves=WAVE_COUNT
+var mode="hunt"
+var active_ids=[]
 var intermission=0.0
 var hp=0.0
 var capacity=0.0
@@ -34,18 +39,27 @@ var totals=[]
 var operation=0
 var relic_drops=[]
 var encountered=[false,false,false,false,false,false]
+var patrol_lesson_rank=-1
 
-func setup(loadouts,seed_value,armor_level=0):
+func setup(loadouts,seed_value,armor_level=0,active_ship_ids=[],battle_mode="hunt",lesson_rank=-1):
 	rng.seed=seed_value
+	mode=str(battle_mode)
+	patrol_lesson_rank=clampi(int(lesson_rank),0,2) if mode=="patrol" and int(lesson_rank)>=0 else -1
+	max_waves=1 if mode in ["tutorial","patrol"] else WAVE_COUNT
+	active_ids=active_ship_ids.duplicate() if active_ship_ids is Array and not active_ship_ids.is_empty() else Array(range(Kit.COUNT))
+	active_ids=active_ids.filter(func(id):return int(id)>=0 and int(id)<Kit.COUNT)
 	members.clear()
 	capacity=0.0
 	fighter_defense=0.0
 	for i in Kit.COUNT:
-		var s=Kit.stats(i,loadouts[i])
+		var build=loadouts[i] if loadouts.size()>i else Kit.defaults()[i]
+		var s=Kit.stats(i,build)
 		s.defense*=1.0+0.08*clampi(int(armor_level),0,3)
-		capacity+=s.hp
-		fighter_defense+=s.defense
-		members.append({"s":s,"build":loadouts[i].duplicate(true),"cd":0.0,"energy":0.0,"slow":0.0,"slow_amount":0.0,"last":"待命","flash":0.0,"dealt":0.0,"ults":0,"basic_count":0,"enhanced_ready":false,"ult_requested":false})
+		var active=active_ids.has(i)
+		if active:
+			capacity+=s.hp
+			fighter_defense+=s.defense
+		members.append({"id":i,"active":active,"s":s,"build":build.duplicate(true),"cd":0.0,"energy":0.0,"slow":0.0,"slow_amount":0.0,"last":"待命","flash":0.0,"dealt":0.0,"ults":0,"basic_count":0,"enhanced_ready":false,"ult_requested":false})
 	hp=capacity
 	fighter_hit=0.0
 	shield=0
@@ -56,7 +70,7 @@ func setup(loadouts,seed_value,armor_level=0):
 
 func advance():
 	wave+=1
-	if wave>WAVE_COUNT:
+	if wave>max_waves:
 		state="won"
 		return
 	state="fight"
@@ -77,7 +91,9 @@ func spawn(k,sector_override=-1,spawn_pos=Vector2(-1,-1)):
 	serial+=1
 	if k>=0 and k<encountered.size():encountered[k]=true
 	var definition=MonsterData.definition(k)
-	var h=roundi((float(definition.hp_base)+float(definition.hp_per_wave)*wave)*[1.0,1.22,1.45][operation])
+	var mode_scale=0.62 if mode=="tutorial" else (0.78 if mode=="patrol" else 1.0)
+	if mode=="patrol" and patrol_lesson_rank>=0:mode_scale=[0.62,0.68,0.73][patrol_lesson_rank]
+	var h=roundi((float(definition.hp_base)+float(definition.hp_per_wave)*wave)*[1.0,1.22,1.45][operation]*mode_scale)
 	var t=int(definition.toughness)
 	var angle=rng.randf_range(0.0,TAU)
 	if sector_override>=0:
@@ -92,7 +108,12 @@ func spawn(k,sector_override=-1,spawn_pos=Vector2(-1,-1)):
 	var tangent=Vector2(-radial.y,radial.x).normalized()
 	var velocity=Vector2.ZERO
 	if kind=="asteroid":velocity=tangent*rng.randf_range(3.0,9.0)+radial.normalized()*rng.randf_range(1.0,4.0)
-	var enemy={"p":p,"sector":Space.sector_of(p),"k":k,"kind":kind,"name":definition.name,"id":serial,"hp":float(h),"max":h,"attack":float(definition.attack),"speed":float(definition.speed),"armor":float(definition.armor),"radius":float(definition.get("radius",20.0)),"gravity":float(definition.get("gravity",0.0)),"velocity":velocity,"t":t,"tmax":t,"break_resist":float(definition.break_resist),"resist":definition.resistances.duplicate(true),"passive":definition.passive.duplicate(true),"skills":definition.skills.duplicate(true),"skill_cds":cooldowns,"passive_death_triggered":false,"broken":0.0,"stun":0.0,"break_slow":0.0,"mark":0.0,"shred":0.0,"shred_power":0.0,"affinity":{},"exposed":0.0,"exposed_power":0.0,"ionized":0.0,"age":0.0,"bite":0.0,"hit":0.0}
+	var attack_scale=0.55 if mode=="tutorial" else (0.78 if mode=="patrol" else 1.0)
+	var speed_scale=0.72 if mode=="tutorial" else (0.86 if mode=="patrol" else 1.0)
+	if mode=="patrol" and patrol_lesson_rank>=0:
+		attack_scale=[0.38,0.50,0.62][patrol_lesson_rank]
+		speed_scale=[0.62,0.71,0.79][patrol_lesson_rank]
+	var enemy={"p":p,"sector":Space.sector_of(p),"k":k,"kind":kind,"name":definition.name,"id":serial,"hp":float(h),"max":h,"attack":float(definition.attack)*attack_scale,"speed":float(definition.speed)*speed_scale,"armor":float(definition.armor),"radius":float(definition.get("radius",20.0)),"gravity":float(definition.get("gravity",0.0)),"velocity":velocity,"t":t,"tmax":t,"break_resist":float(definition.break_resist),"resist":definition.resistances.duplicate(true),"passive":definition.passive.duplicate(true),"skills":definition.skills.duplicate(true),"skill_cds":cooldowns,"passive_death_triggered":false,"broken":0.0,"stun":0.0,"break_slow":0.0,"mark":0.0,"shred":0.0,"shred_power":0.0,"affinity":{},"exposed":0.0,"exposed_power":0.0,"ionized":0.0,"age":0.0,"bite":0.0,"hit":0.0}
 	enemies.append(enemy)
 	trigger_monster_passive(enemy,"on_summon")
 	return enemy
@@ -110,10 +131,14 @@ func drop_relic(e):
 	relic_drops.append(relic)
 	effect("relic_drop",0,e.p,"舰载挂载掉落  ★%d"%relic.stars)
 
-func effect(kind,who,p,text="",origin=null):
-	events.append({"k":kind,"i":who,"p":p,"src":origin,"text":text,"life":0.64,"max":0.64})
+func effect(kind,who,p,text="",origin=null,side="ally"):
+	var lifetime=0.62
+	if kind=="skill_name":lifetime=0.94
+	elif kind=="damage_number":lifetime=0.72
+	events.append({"k":kind,"i":who,"p":p,"src":origin,"text":text,"side":side,"life":lifetime,"max":lifetime})
 
 func gain(i,n):
+	if i<0 or i>=members.size() or not members[i].active:return
 	members[i].energy=minf(100,members[i].energy+n*members[i].s.regen)
 
 func resolve_damage(i,e,components,can_crit=true):
@@ -138,7 +163,8 @@ func resolve_damage(i,e,components,can_crit=true):
 
 func apply_damage(i,e,raw,can_crit=true,element="physical"):
 	var result=resolve_damage(i,e,[{"raw":raw,"element":element}],can_crit)
-	return ("暴击 " if result.critical else "")+str(result.total)
+	effect("damage_number",i,e.p,"-%d"%result.total,null,"ally")
+	return result.total
 
 func add_affinity(e,element,amount):
 	if amount<=0:return
@@ -172,7 +198,9 @@ func apply_element(i,e,element,ratio,can_react=true):
 
 func reaction_damage(i,e,raw):
 	if e.hp<=0:return 0
-	return resolve_damage(i,e,[{"raw":raw,"element":""}],false).total
+	var total=resolve_damage(i,e,[{"raw":raw,"element":""}],false).total
+	effect("damage_number",i,e.p,"-%d"%total,null,"ally")
+	return total
 
 func nearest_enemy(source):
 	var target=null
@@ -189,36 +217,31 @@ func resolve_reaction(i,e,first,second):
 	var reaction=Elements.reaction(first,second)
 	if reaction.is_empty():return
 	totals[4]+=1
-	var name=str(reaction.name)
 	var power=members[i].s.atk
-	var detail=""
 	var event_pos=e.p
 	match reaction.kind:
 		"burst":
-			detail=" "+str(reaction_damage(i,e,power*0.55))
+			reaction_damage(i,e,power*0.55)
 			e.exposed=maxf(e.exposed,1.5)
 			e.exposed_power=maxf(e.exposed_power,0.12)
 		"splash":
 			var other=nearest_enemy(e)
 			if other!=null:
 				event_pos=other.p
-				detail=" "+str(reaction_damage(i,other,power*0.38))
+				reaction_damage(i,other,power*0.38)
 		"shred":
 			e.shred=maxf(e.shred,2.0)
 			e.shred_power=maxf(e.shred_power,0.16)
 		"energy":
 			gain(i,8)
-			for j in Kit.COUNT:
+			for j in active_ids:
 				if j!=i:gain(j,2)
-			detail=" · 全队回能"
 		"slow":
 			e.ionized=maxf(e.ionized,1.2)
-			detail=" · 减速"
 		"expose":
 			e.exposed=maxf(e.exposed,2.4)
 			e.exposed_power=maxf(e.exposed_power,0.14)
-			detail=" · 易伤"
-	effect("reaction",i,event_pos,name+detail)
+	effect("reaction",i,event_pos)
 
 func skill_multiplier(i,skill,base,per_rank=0.05):
 	var rank=int(members[i].s.skill_levels.get(skill,0))
@@ -230,20 +253,24 @@ func add_shield(i,scale):
 	shield=minf(capacity*0.32,shield+source.s.defense*scale*(1.20 if source.build.signature else 1.0))
 	var amount=shield-before
 	totals[2]+=amount
-	if amount>=0.5:effect("shield",i,Vector2.ZERO,"护盾 +%d"%roundi(amount))
+	if amount>=0.5:
+		effect("shield",i,Space.CENTER)
+		effect("damage_number",i,Space.CENTER,"+%d"%roundi(amount),null,"ally")
 	return amount
 
 func repair_fighter(i,amount):
 	if hp>=capacity:return 0.0
 	var repaired=minf(maxf(0.0,amount),capacity-hp)
 	hp+=repaired
-	if repaired>=0.5:effect("heal",i,Vector2.ZERO,"机体修复 +%d"%roundi(repaired))
+	if repaired>=0.5:
+		effect("heal",i,Space.CENTER)
+		effect("damage_number",i,Space.CENTER,"+%d"%roundi(repaired),null,"ally")
 	return repaired
 
 func request_ultimate(i):
 	if state!="fight" or i<0 or i>=members.size():return false
 	var actor=members[i]
-	if actor.energy<100:return false
+	if not actor.active or actor.energy<100:return false
 	actor.ult_requested=true
 	return true
 
@@ -278,15 +305,22 @@ func select_targets(actor,action_index,near,extra_per_lane=0):
 			result.append(entry)
 	return result
 
-func damage_fighter(e,raw,sector,source_name=""):
-	var incoming=raw*100/(100+fighter_defense)
+func damage_fighter(e,raw,sector):
+	var incoming_scale=1.0
+	if mode=="tutorial":incoming_scale=0.62
+	elif mode=="patrol":
+		incoming_scale=0.78
+		if patrol_lesson_rank>=0:incoming_scale=[0.38,0.50,0.62][patrol_lesson_rank]
+	elif operation==0:incoming_scale=[0.72,0.86,0.94][clampi(wave-1,0,WAVE_COUNT-1)]
+	var incoming=raw*incoming_scale*100/(100+fighter_defense)
 	var absorbed=minf(shield,incoming)
 	shield-=absorbed
 	totals[3]+=absorbed
 	hp=maxf(0.0,hp-incoming+absorbed)
 	fighter_hit=0.32
-	var detail=("%s · "%source_name if source_name!="" else "")+"行星 X -%d"%roundi(incoming-absorbed)
-	effect("fighter_hit",sector,Space.surface_point(sector),SECTOR_NAMES[sector]+" · "+detail,e.p)
+	var actual=roundi(incoming-absorbed)
+	effect("fighter_hit",sector,Space.surface_point(sector),"",e.p)
+	if actual>0:effect("damage_number",sector,Space.surface_point(sector),"-%d"%actual,e.p,"enemy")
 	if hp<=0:state="lost"
 	return incoming-absorbed
 
@@ -322,23 +356,22 @@ func apply_monster_effect(e,skill,lane,effect_data):
 	match kind:
 		"damage":
 			var raw=float(e.attack)*float(effect_data.get("multiplier",1.0))
-			var damage_type=str(effect_data.get("damage_type","physical"))
-			var type_name="物理" if damage_type=="physical" else Elements.NAME.get(damage_type,damage_type)
-			damage_fighter(e,raw,lane,str(skill.get("name","技能"))+" · "+type_name)
+			damage_fighter(e,raw,lane)
 		"slow":
 			for module in Kit.modules_for_sector(lane):
+				if not active_ids.has(module):continue
 				members[module].slow=maxf(members[module].slow,float(effect_data.get("duration",1.0)))
 				members[module].slow_amount=maxf(members[module].slow_amount,float(effect_data.get("amount",0.2)))
-			effect("monster_skill",lane,impact_pos,"护航舰行动迟缓",e.p)
+			effect("monster_skill",lane,impact_pos,"",e.p)
 		"energy_drain":
-			var focused=Kit.modules_for_sector(lane)
+			var focused=Kit.modules_for_sector(lane).filter(func(module):return active_ids.has(module))
 			if not focused.is_empty():
 				var drained=focused[0]
 				for module in focused:
 					if members[module].energy<members[drained].energy:drained=module
 				var amount=minf(members[drained].energy,float(effect_data.get("amount",0.0)))
 				members[drained].energy-=amount
-				effect("monster_skill",lane,impact_pos,Kit.NAMES[drained]+" 能量 -%d"%roundi(amount),e.p)
+				effect("monster_skill",lane,impact_pos,"",e.p)
 		"spawn":
 			spawn(int(effect_data.get("monster_id",2)),lane)
 			trigger_monster_passive(e,"on_summon")
@@ -346,10 +379,11 @@ func apply_monster_effect(e,skill,lane,effect_data):
 func cast_monster_skill(e,skill,index):
 	if state!="fight" or e.hp<=0:return
 	e.skill_cds[index]=float(skill.cooldown)
+	effect("skill_name",e.sector,e.p,str(skill.get("name","")),null,"enemy")
 	var lanes=monster_lanes(e.sector,skill)
 	for lane in lanes:
 		for effect_data in skill.get("effects",[]):apply_monster_effect(e,skill,lane,effect_data)
-		effect("monster_skill",lane,Space.surface_point(lane),e.name+" · "+str(skill.name),e.p)
+		effect("monster_skill",lane,Space.surface_point(lane),"",e.p)
 		if state=="lost":return
 	trigger_monster_passive(e,"on_skill")
 
@@ -362,11 +396,13 @@ func trigger_monster_passive(e,trigger):
 		if passive.has("heal_on_summon"):
 			var healed=minf(float(passive.heal_on_summon),e.max-e.hp)
 			e.hp+=healed
-			if healed>0:effect("monster_passive",e.sector,e.p,str(passive.get("name","被动"))+"  +%d HP"%roundi(healed))
+			if healed>0:
+				effect("monster_passive",e.sector,e.p)
+				effect("damage_number",e.sector,e.p,"+%d"%roundi(healed),null,"enemy")
 			continue
 		for lane in monster_lanes(e.sector,passive):
 			for effect_data in passive.get("effects",[]):apply_monster_effect(e,passive,lane,effect_data)
-			effect("monster_passive",lane,e.p,e.name+" · "+str(passive.get("name","被动")))
+			effect("monster_passive",lane,e.p)
 			if state=="lost":return
 
 func run_monster_skills(e,dt):
@@ -375,7 +411,7 @@ func run_monster_skills(e,dt):
 		if str(skill.get("kind","active"))=="passive":continue
 		e.skill_cds[index]=maxf(0.0,float(e.skill_cds[index])-dt)
 		if e.stun>0 or e.hp<=0:continue
-		if e.skill_cds[index]<=0 and e.p.distance_to(Space.CENTER)<=float(skill.get("range",0.0)):
+		if e.skill_cds[index]<=0 and e.p.distance_to(Space.CENTER)<=float(skill.get("range",0.0))*1.2+40.0:
 			cast_monster_skill(e,skill,index)
 			return
 
@@ -392,11 +428,8 @@ func hit(i,e,mult,cut,kind,origin=null):
 		if ratio<=0:continue
 		components.append({"raw":raw*ratio*(1+float(a.s.element_bonus.get(element,0.0))),"element":element})
 	var result=resolve_damage(i,e,components)
-	var labels=[]
-	for part in result.parts:
-		labels.append(("物理 " if part.element in ["","physical"] else Elements.SHORT[part.element]+" ")+str(part.value))
-	var txt=("暴击 " if result.critical else "")+" / ".join(labels)
-	effect(kind,i,e.p,txt,origin)
+	effect(kind,i,e.p,"",origin)
+	effect("damage_number",i,e.p,"-%d"%result.total,origin,"ally")
 	var reacted=false
 	for element in Elements.ORDER:
 		var ratio=float(a.s.element_ratios.get(element,0.0))
@@ -408,7 +441,7 @@ func hit(i,e,mult,cut,kind,origin=null):
 		var break_factor=(1.0+a.s.break_efficiency)*(1.0-float(e.break_resist))
 		e.t-=cut*break_factor
 		if e.t<=0:
-			var extra=apply_damage(i,e,power*0.40,false)
+			apply_damage(i,e,power*0.40,false)
 			e.broken=2.8
 			if e.break_resist<0.35:
 				e.stun=1.8*(1.0-float(e.break_resist)*0.55)
@@ -417,8 +450,7 @@ func hit(i,e,mult,cut,kind,origin=null):
 				e.stun=0.0
 				e.break_slow=2.0+float(e.break_resist)
 			totals[0]+=1
-			var state_text="眩晕" if e.stun>0 else "减速"
-			effect("break",i,e.p,"破韧 "+extra+" · "+state_text)
+			effect("break",i,e.p)
 			if archetype==0 and a.build.soul>=6:gain(2,12)
 
 func act(i,near):
@@ -492,6 +524,7 @@ func act(i,near):
 				hit(i,entry.enemy,skill_multiplier(i,skill,1.45 if ult else (0.92 if enhanced else 0.55),0.08 if enhanced or ult else 0.04)*entry.scale,0,"engineer_ult" if ult else ("engineer_enhanced" if enhanced else "engineer"))
 	a.last=("终结技 · " if ult else ("强化 · " if enhanced else ""))+title
 	a.flash=1.0
+	if ult or enhanced:effect("skill_name",i,Space.CENTER+Space.direction(i)*Space.SHIP_ORBIT_RADIUS,title,null,"ally")
 	if not ult:
 		gain(i,22)
 		if not enhanced:
@@ -509,21 +542,35 @@ func step(dt):
 	if state!="fight":return
 	fighter_hit=maxf(0.0,fighter_hit-dt)
 	spawn_cd-=dt
-	if spawned<WAVE_TOTAL[wave-1] and spawn_cd<=0:
+	if spawned<wave_total() and spawn_cd<=0:
 		var k=0
-		if spawned%4==1:k=1
-		if wave>=2 and spawned%4==2:k=2
-		if wave>=2 and spawned%5==3:k=1
-		if spawned%7==4:k=4
-		if wave>=2 and spawned%11==7:k=5
-		if wave==WAVE_COUNT and spawned==5:k=3
-		spawn(k)
+		if mode=="patrol":
+			if spawned%4==1:k=1
+			if spawned%7==4:k=4
+		elif mode=="hunt":
+			if spawned%4==1:k=1
+			if wave>=2 and spawned%4==2:k=2
+			if wave>=2 and spawned%5==3:k=1
+			if spawned%7==4:k=4
+			if wave>=2 and spawned%11==7:k=5
+			if wave==max_waves and spawned==5:k=3
+		var spawn_sector=-1
+		if mode in ["tutorial","patrol"] and not active_ids.is_empty():
+			var covered=[]
+			for ship_id in active_ids:
+				var sector=Kit.sector(int(ship_id))
+				if not covered.has(sector):covered.append(sector)
+			if not covered.is_empty():spawn_sector=covered[rng.randi_range(0,covered.size()-1)]
+		spawn(k,spawn_sector)
 		spawned+=1
-		spawn_cd=([1.12,0.98,0.88][wave-1]+rng.randf_range(-0.16,0.16))*[1.0,0.92,0.84][operation]
+		var base_spawn=[1.55,0.98,0.88][wave-1] if mode=="hunt" else (1.55 if mode=="tutorial" else 1.45)
+		if mode=="patrol" and patrol_lesson_rank>=0:base_spawn=[2.15,1.85,1.60][patrol_lesson_rank]
+		spawn_cd=(base_spawn+rng.randf_range(-0.16,0.16))*[1.0,0.92,0.84][operation]
 	for e in enemies.duplicate():
 		if e.hp<=0:continue
 		e.age+=dt
 		e.hit-=dt
+		e.bite=maxf(0.0,e.bite-dt)
 		e.stun=maxf(0,e.stun-dt)
 		e.break_slow=maxf(0,e.break_slow-dt)
 		e.mark-=dt
@@ -557,18 +604,24 @@ func step(dt):
 				var after_move=e.p.distance_to(Space.CENTER)
 				if after_move<contact:e.p=Space.CENTER+(e.p-Space.CENTER).normalized()*contact
 				e.sector=Space.sector_of(e.p)
+		if e.kind=="ship" and e.p.distance_to(Space.CENTER)<=BASIC_ATTACK_RANGE and e.bite<=0:
+			trigger_monster_passive(e,"on_attack")
+			damage_fighter(e,e.attack,e.sector)
+			e.bite=1.7 if e.k==3 else 2.5
+			if state=="lost":return
 		run_monster_skills(e,dt)
 		if state=="lost":return
 	var near=enemies.duplicate()
 	near.sort_custom(func(x,y):return x.p.distance_squared_to(Space.CENTER)<y.p.distance_squared_to(Space.CENTER))
-	for i in [1,0,3,2,5,4]:
+	for i in [1,0,3,2,5,4,6,7]:
+		if not active_ids.has(i):continue
 		var a=members[i]
 		a.flash=maxf(0,a.flash-dt*2)
 		a.slow=maxf(0,a.slow-dt)
 		if a.slow<=0:a.slow_amount=0.0
 		a.cd-=dt*(1.0-clampf(a.slow_amount,0.0,0.85) if a.slow>0 else 1.0)
 		if a.cd<=0 and act(i,near):
-			a.cd=[1.65,2.55,1.9,3.45,1.95,2.45][i]*100/a.s.spd
+			a.cd=ACT_CD[i]*100/a.s.spd
 	for e in enemies.duplicate():
 		if e.hp<=0:
 			trigger_monster_passive(e,"on_death")
@@ -579,13 +632,12 @@ func step(dt):
 			enemies.erase(e)
 		elif e.stun<=0 and e.p.distance_to(Space.CENTER)<=Space.CONTACT_RADIUS+float(e.radius):
 			if e.kind=="asteroid":
-				damage_fighter(e,e.attack,e.sector,"引力撞击")
+				damage_fighter(e,e.attack,e.sector)
 				effect("rock_shatter",e.sector,e.p,"陨石撞击碎裂")
 				leaks+=1
 				enemies.erase(e)
 				if hp<=0:return
 				continue
-			e.bite-=dt
 			if e.bite>0:continue
 			trigger_monster_passive(e,"on_attack")
 			damage_fighter(e,e.attack,e.sector)
@@ -596,8 +648,13 @@ func step(dt):
 	for f in events.duplicate():
 		f.life-=dt
 		if f.life<=0:events.erase(f)
-	if enemies.is_empty() and spawned>=WAVE_TOTAL[wave-1]:
-		if wave>=WAVE_COUNT:state="won"
+	if enemies.is_empty() and spawned>=wave_total():
+		if wave>=max_waves:state="won"
 		else:
 			state="intermission"
 			intermission=3.0
+
+func wave_total():
+	if mode=="tutorial":return 5
+	if mode=="patrol":return [5,7,9][patrol_lesson_rank] if patrol_lesson_rank>=0 else [12,16,20][clampi(operation,0,2)]
+	return WAVE_TOTAL[wave-1]

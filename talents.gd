@@ -37,6 +37,18 @@ const ACTIONS=[
 		{"id":"enhanced","name":"相位交错","short":"强化攻击","icon":"enhanced","path_type":"split","description":"蓄成多段相位脉冲，沿相邻扇区穿透。"},
 		{"id":"passive","name":"回旋增幅器","short":"被动","icon":"passive","path_type":"inherit","description":"命中标记目标时恢复额外能量；效果沿触发技能覆盖的扇区生效。"},
 		{"id":"ultimate","name":"风暴折跃","short":"终结技","icon":"ultimate","path_type":"all","description":"玩家手动释放，对六个轨道方向发动风压脉冲并刷新标记。"}
+	],
+	[
+		{"id":"basic","name":"棱镜护卫","short":"普攻","icon":"basic","path_type":"single","description":"攻击负责方向的目标，并为行星 X 生成少量护盾。"},
+		{"id":"enhanced","name":"光幕折返","short":"强化攻击","icon":"enhanced","path_type":"split","description":"向相邻方向展开棱镜光幕，削弱敌方火力并强化护盾。"},
+		{"id":"passive","name":"棱卫协议","short":"被动","icon":"passive","path_type":"inherit","description":"护盾吸收攻击时积蓄能量；效果沿触发技能方向生效。"},
+		{"id":"ultimate","name":"棱镜穹顶","short":"终结技","icon":"ultimate","path_type":"all","description":"为行星 X 展开环域护盾，并压制全向目标。"}
+	],
+	[
+		{"id":"basic","name":"岚影突刺","short":"普攻","icon":"basic","path_type":"single","description":"对负责方向的目标发起快速电磁突刺。"},
+		{"id":"enhanced","name":"相位追猎","short":"强化攻击","icon":"enhanced","path_type":"split","description":"穿越相邻方向，优先攻击带有电磁附着的目标。"},
+		{"id":"passive","name":"超载回路","short":"被动","icon":"passive","path_type":"inherit","description":"击中破韧目标时提升后续电磁伤害；随触发技能方向生效。"},
+		{"id":"ultimate","name":"岚影坠星","short":"终结技","icon":"ultimate","path_type":"bounce","description":"玩家手动释放，向随机方向弹射五次电磁冲击。"}
 	]
 ]
 
@@ -70,9 +82,19 @@ const STAT_FAMILIES=[
 		{"key":"spd","name":"速度","amount":2.0,"short":"速","icon":"spd"},
 		{"key":"regen","name":"能量恢复效率","amount":0.025,"short":"能","icon":"regen"},
 		{"key":"atk_pct","name":"攻击","amount":0.015,"short":"攻","icon":"atk"}
+	],
+	[
+		{"key":"defense_pct","name":"防御","amount":0.025,"short":"防","icon":"defense"},
+		{"key":"hp_pct","name":"生命","amount":0.025,"short":"生","icon":"hp"},
+		{"key":"regen","name":"能量恢复效率","amount":0.025,"short":"能","icon":"regen"}
+	],
+	[
+		{"key":"spd","name":"速度","amount":2.0,"short":"速","icon":"spd"},
+		{"key":"break_efficiency","name":"破韧效率","amount":0.04,"short":"韧","icon":"break_efficiency"},
+		{"key":"crit","name":"暴击率","amount":0.01,"short":"暴","icon":"crit"}
 	]
 ]
-const PATH_LABEL={"single":"单向 · 负责轨道扇区","split":"扇形 · 三个相邻扇区","all":"环域 · 六个轨道方向","inherit":"随触发技能扇区"}
+const PATH_LABEL={"single":"单向 · 负责轨道扇区","split":"扇形 · 三个相邻扇区","all":"环域 · 六个轨道方向","inherit":"随触发技能扇区","bounce":"弹射 · 随机多次命中"}
 
 const ROOT=Vector2(420,275)
 const SKILL_POS=[Vector2(190,140),Vector2(420,80),Vector2(650,140),Vector2(420,490)]
@@ -140,7 +162,7 @@ static func node(actor,node_id):
 	return {}
 
 static func node_by_id(node_id):
-	for actor in 6:
+	for actor in 8:
 		for item in nodes(actor):
 			if item.id==node_id:return item
 	return {}

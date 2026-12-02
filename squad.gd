@@ -3,15 +3,16 @@ extends RefCounted
 const Elements=preload("res://elements.gd")
 const TalentTree=preload("res://talents.gd")
 
-const COUNT=6
-const ARCHETYPE=[0,1,2,3,0,1]
-const FOCUS_SECTORS=[0,1,2,3,4,5]
-const NAMES=["烈隼号 · A1","鸣雷号 · B2","光矛号 · C3","壁垒号 · D4","陨星号 · E5","幽影号 · F6"]
-const ROLE=["突击舰 · 热能","干扰舰 · 电磁","聚焦舰 · 光束","护航舰 · 风压","重炮舰 · 热能","游击舰 · 风压"]
-const WEAPON=["赤羽轨道炮","雷暴线圈炮","日冕光矛","磁暴护航阵列","陨星裂解炮","幽影风切刃"]
-const PASSIVE=["穿甲弹增幅至 36%；热能伤害 +8%","锁定标记延长 2 秒；电磁伤害 +8%","攻击锁定目标伤害 +22%；光束伤害 +8%","护盾输出 +20%；风压伤害 +8%","穿甲弹增幅至 36%；热能伤害 +8%","锁定标记延长 2 秒；风压伤害 +8%"]
-const E1=["穿甲标记持续时间 +2 秒","电磁锁定目标数 +1","攻击破韧目标时伤害 +30%","展开护航阵列时为烈隼号回能 5","穿甲标记持续时间 +2 秒","电磁锁定目标数 +1"]
-const E6=["自身破韧时为光矛号回能 12","终结技额外为光矛号回能 25","光矛号可传导至第二个锁定目标","终结技按自身装甲的 25% 修复行星 X","自身破韧时为光矛号回能 12","终结技额外为光矛号回能 25"]
+const COUNT=8
+const FORMATION_LIMIT=6
+const ARCHETYPE=[0,1,2,3,0,1,3,2]
+const FOCUS_SECTORS=[0,1,2,3,4,5,0,3]
+const NAMES=["烈隼号 · A1","鸣雷号 · B2","光矛号 · C3","壁垒号 · D4","陨星号 · E5","幽影号 · F6","棱卫号 · G7","岚影号 · H8"]
+const ROLE=["突击舰 · 热能","干扰舰 · 电磁","聚焦舰 · 光束","护航舰 · 风压","重炮舰 · 热能","游击舰 · 风压","防卫舰 · 光束","破袭舰 · 电磁"]
+const WEAPON=["赤羽轨道炮","雷暴线圈炮","日冕光矛","磁暴护航阵列","陨星裂解炮","幽影风切刃","棱卫棱镜盾","岚影相位刃"]
+const PASSIVE=["穿甲弹增幅至 36%；热能伤害 +8%","锁定标记延长 2 秒；电磁伤害 +8%","攻击锁定目标伤害 +22%；光束伤害 +8%","护盾输出 +20%；风压伤害 +8%","穿甲弹增幅至 36%；热能伤害 +8%","锁定标记延长 2 秒；风压伤害 +8%","行星护盾上限 +12%；光束伤害 +8%","对破韧目标伤害 +20%；电磁伤害 +8%"]
+const E1=["穿甲标记持续时间 +2 秒","电磁锁定目标数 +1","攻击破韧目标时伤害 +30%","展开护航阵列时为烈隼号回能 5","穿甲标记持续时间 +2 秒","电磁锁定目标数 +1","护盾吸收伤害时为自身回能 5","破韧效率 +12%"]
+const E6=["自身破韧时为光矛号回能 12","终结技额外为光矛号回能 25","光矛号可传导至第二个锁定目标","终结技按自身装甲的 25% 修复行星 X","自身破韧时为光矛号回能 12","终结技额外为光矛号回能 25","行星护盾耗尽时立刻回复 20 点护盾","终结技命中后使目标受到光束伤害 +15%"]
 const SLOT=["机首","翼载","装甲","引擎","反应堆"]
 const SET=["先锋","护航"]
 const STAT={"hp":"耐久","atk":"火力","defense":"装甲","hp_pct":"耐久百分比","atk_pct":"火力百分比","defense_pct":"装甲百分比","spd":"机动","crit":"暴击率","cdmg":"暴击伤害","break_efficiency":"破韧效率","regen":"能量效率","element_fire":"热能伤害比例","element_lightning":"电磁伤害比例","element_light":"光束伤害比例","element_wind":"风压伤害比例"}
@@ -22,9 +23,9 @@ const MAIN_STATS=[
 	["hp_pct","atk_pct","defense_pct","spd","break_efficiency"],
 	["hp_pct","atk_pct","defense_pct","break_efficiency","regen","element_fire","element_lightning","element_light","element_wind"]
 ]
-const BASE=[[52,20,22,100,0.10,0.50,0.06,1.0],[34,16,12,111,0.10,0.50,0.10,1.12],[35,27,10,96,0.22,0.65,0.08,1.0],[48,15,25,98,0.05,0.5,0.06,1.1],[58,24,26,91,0.16,0.58,0.10,0.95],[40,18,15,116,0.14,0.55,0.08,1.16]]
-const PRIMARY=["fire","lightning","light","wind","fire","wind"]
-const BASE_ELEMENTS=[{"fire":0.14},{"lightning":0.32},{"light":0.20},{"wind":0.10},{"fire":0.22},{"wind":0.16}]
+const BASE=[[52,20,22,100,0.10,0.50,0.06,1.0],[34,16,12,111,0.10,0.50,0.10,1.12],[35,27,10,96,0.22,0.65,0.08,1.0],[48,15,25,98,0.05,0.5,0.06,1.1],[58,24,26,91,0.16,0.58,0.10,0.95],[40,18,15,116,0.14,0.55,0.08,1.16],[54,18,23,97,0.08,0.54,0.09,1.08],[38,23,12,119,0.15,0.60,0.12,1.08]]
+const PRIMARY=["fire","lightning","light","wind","fire","wind","light","lightning"]
+const BASE_ELEMENTS=[{"fire":0.14},{"lightning":0.32},{"light":0.20},{"wind":0.10},{"fire":0.22},{"wind":0.16},{"light":0.12},{"lightning":0.22}]
 const CHARACTER_LEVEL_CAP=80
 const RELIC_CAP={3:9,4:12,5:15}
 const RELIC_VALUE={"hp":6.0,"atk":4.0,"defense":4.0,"hp_pct":0.025,"atk_pct":0.025,"defense_pct":0.025,"crit":0.018,"cdmg":0.036,"spd":1.5,"break_efficiency":0.035,"regen":0.025,"element_fire":0.05,"element_lightning":0.05,"element_light":0.05,"element_wind":0.05}
@@ -40,6 +41,11 @@ static func defaults():
 			if set_id==1:main=["hp","defense","defense_pct","spd","regen"][slot]
 			relics.append({"id":"starter_%d_%d"%[i,slot],"slot":slot,"set":set_id,"stars":4,"level":0,"main_stat":main})
 		out.append({"schema":1,"level":1,"signature":false,"soul":0,"relics":relics,"infusion":"","element_mods":{},"talents":talents})
+	return out
+
+static func fresh_builds():
+	var out=defaults()
+	for i in COUNT:out[i].relics=[]
 	return out
 
 static func relic_level_cap(stars):
@@ -87,6 +93,7 @@ static func modules_for_sector(sector_index):
 static func modules_for_lane(lane_index):return modules_for_sector(lane_index)
 
 static func stats(i,b):
+	i=clampi(i,0,COUNT-1)
 	var level=clampi(int(b.get("level",1)),1,CHARACTER_LEVEL_CAP)
 	var growth=1.0+0.035*float(level-1)
 	var s={"hp":float(BASE[i][0])*growth,"atk":float(BASE[i][1])*growth,"defense":float(BASE[i][2])*growth,"spd":float(BASE[i][3]),"crit":float(BASE[i][4]),"cdmg":float(BASE[i][5]),"break_efficiency":float(BASE[i][6]),"regen":float(BASE[i][7])}
